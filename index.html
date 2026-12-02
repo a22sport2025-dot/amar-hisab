@@ -5,23 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>আমার হিসাব — ব্যক্তিগত আয়-ব্যয়ের ড্যাশবোর্ড</title>
 
-  <!-- Bangla Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Hind Siliguri"', 'sans-serif'],
-          },
-        },
-      },
+      theme: { extend: { fontFamily: { sans: ['"Hind Siliguri"', 'sans-serif'] } } }
     };
   </script>
 
@@ -30,20 +22,46 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
+  <!-- Firebase SDK (Google Login & Cloud Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
   <style>
     body { font-family: 'Hind Siliguri', sans-serif; }
     .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
     .dark .custom-scroll::-webkit-scrollbar-thumb { background: #475569; }
-    @media print {
-      .no-print { display: none !important; }
-    }
+    @media print { .no-print { display: none !important; } }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
 
-  <div class="min-h-screen flex flex-col lg:flex-row">
-    <!-- Mobile Overlay -->
+  <!-- LOGIN SCREEN (Gmail Login) -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-emerald-50 via-white to-sky-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+    <div class="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-6">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center text-3xl">💰</div>
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">আমার হিসাব</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">ব্যক্তিগত আয়, ব্যয়, সঞ্চয়, পাওনা ও দেনার নিরাপদ হিসাব</p>
+      </div>
+
+      <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 text-left">
+        <p>🔒 <strong>১০০% ব্যক্তিগত ও নিরাপদ:</strong> আপনার হিসাব শুধু আপনার Gmail অ্যাকাউন্টেই সংরক্ষিত থাকবে।</p>
+        <p>☁️ <strong>যেকোনো ডিভাইসে ব্যবহার:</strong> মোবাইল বা ল্যাপটপ—যেকোনো জায়গা থেকে লগইন করলেই সব হিসাব পাবেন।</p>
+      </div>
+
+      <button onclick="loginWithGoogle()" class="w-full flex items-center justify-center gap-3 py-3.5 px-5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:shadow-md font-bold text-sm transition">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" class="w-5 h-5" />
+        <span>Gmail (Google) দিয়ে লগইন করুন</span>
+      </button>
+
+      <p id="authError" class="hidden text-xs text-rose-600 bg-rose-50 dark:bg-rose-950/50 p-3 rounded-xl"></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP CONTAINER (Hidden until logged in) -->
+  <div id="appContainer" class="hidden min-h-screen flex-col lg:flex-row">
     <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
     <!-- Sidebar -->
@@ -56,57 +74,55 @@
         <button onclick="toggleSidebar()" class="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
       </div>
 
+      <!-- Logged-in User Info -->
+      <div class="px-4 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+        <img id="userPhoto" src="" alt="" class="w-9 h-9 rounded-full bg-slate-200 object-cover" />
+        <div class="min-w-0 flex-1">
+          <p id="userName" class="text-xs font-bold truncate"></p>
+          <p id="userEmail" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+      </div>
+
       <!-- Year Selector -->
-      <div class="px-4 pt-4">
+      <div class="px-4 pt-3">
         <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">বছর নির্বাচন করুন</label>
         <select id="yearSelect" onchange="changeYear(this.value)" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
       </div>
 
       <!-- Navigation -->
       <nav class="flex-1 overflow-y-auto custom-scroll p-3 space-y-1">
-        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>📊</span> মূল ড্যাশবোর্ড
-        </button>
-        <button onclick="switchTab('months')" data-tab="months" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>📅</span> ১২ মাসের হিসাব
-        </button>
-        <button onclick="switchTab('savings')" data-tab="savings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>🏦</span> সঞ্চয়ের হিসাব
-        </button>
-        <button onclick="switchTab('receivables')" data-tab="receivables" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>🤝</span> পাওনাদার (আমি পাব)
-        </button>
-        <button onclick="switchTab('payables')" data-tab="payables" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>💳</span> দেনাদার (দিতে হবে)
-        </button>
-        <button onclick="switchTab('reports')" data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>📈</span> রিপোর্ট ও চার্ট
-        </button>
-        <button onclick="switchTab('search')" data-tab="search" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>🔍</span> হিসাব খুঁজুন (Search)
-        </button>
-        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
-          <span>⚙️</span> বাজেট, ক্যাটাগরি ও ব্যাকআপ
-        </button>
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>📊</span> মূল ড্যাশবোর্ড</button>
+        <button onclick="switchTab('months')" data-tab="months" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>📅</span> ১২ মাসের হিসাব</button>
+        <button onclick="switchTab('savings')" data-tab="savings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>🏦</span> সঞ্চয়ের হিসাব</button>
+        <button onclick="switchTab('receivables')" data-tab="receivables" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>🤝</span> পাওনাদার (আমি পাব)</button>
+        <button onclick="switchTab('payables')" data-tab="payables" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>💳</span> দেনাদার (দিতে হবে)</button>
+        <button onclick="switchTab('reports')" data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>📈</span> রিপোর্ট ও চার্ট</button>
+        <button onclick="switchTab('search')" data-tab="search" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>🔍</span> হিসাব খুঁজুন (Search)</button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"><span>⚙️</span> বাজেট, ক্যাটাগরি ও ব্যাকআপ</button>
       </nav>
 
-      <!-- Dark Mode & Quick Export -->
+      <!-- Dark Mode & Logout -->
       <div class="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
         <button onclick="toggleDarkMode()" class="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition">
           <span id="themeLabel">🌙 ডার্ক মোড</span>
           <span class="text-xs px-2 py-0.5 rounded bg-white dark:bg-slate-900">পরিবর্তন</span>
+        </button>
+        <button onclick="logoutUser()" class="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-sm font-semibold hover:bg-rose-100 dark:hover:bg-rose-950 transition">
+          🚪 লগআউট করুন
         </button>
       </div>
     </aside>
 
     <!-- Main Content -->
     <div class="flex-1 flex flex-col min-w-0">
-      <!-- Top Header -->
       <header class="no-print sticky top-0 z-20 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800">☰</button>
           <div>
-            <h2 id="pageTitle" class="text-lg font-bold">মূল ড্যাশবোর্ড</h2>
+            <div class="flex items-center gap-2">
+              <h2 id="pageTitle" class="text-lg font-bold">মূল ড্যাশবোর্ড</h2>
+              <span id="syncStatus" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-semibold">☁️ ক্লাউড সেভড</span>
+            </div>
             <p id="currentDateDisplay" class="text-xs text-slate-500 dark:text-slate-400"></p>
           </div>
         </div>
@@ -116,20 +132,15 @@
         </div>
       </header>
 
-      <!-- Budget Alert Banner -->
       <div id="budgetAlertBanner" class="hidden mx-4 lg:mx-8 mt-4 p-3.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 flex items-center justify-between text-sm font-medium">
         <span id="budgetAlertText"></span>
         <button onclick="switchTab('settings')" class="underline text-xs font-bold">বাজেট দেখুন</button>
       </div>
 
-      <!-- Dynamic Tab Views -->
       <main id="mainContent" class="flex-1 p-4 lg:p-8 space-y-6">
-
-        <!-- 1. DASHBOARD VIEW -->
+        <!-- 1. DASHBOARD -->
         <section id="tab-dashboard" class="tab-section space-y-6">
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4" id="dashboardCards"></div>
-
-          <!-- Current Month Quick Highlight & Charts -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <div class="flex items-center justify-between mb-4">
@@ -138,24 +149,18 @@
               </div>
               <div id="currentMonthBox" class="space-y-3"></div>
             </div>
-
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <h3 class="font-bold text-base mb-4">বাৎসরিক আয় বনাম খরচ চার্ট</h3>
-              <div class="h-64">
-                <canvas id="dashBarChart"></canvas>
-              </div>
+              <div class="h-64"><canvas id="dashBarChart"></canvas></div>
             </div>
           </div>
         </section>
 
-        <!-- 2. 12 MONTHS PANEL VIEW -->
+        <!-- 2. 12 MONTHS -->
         <section id="tab-months" class="tab-section hidden space-y-6">
-          <!-- 12 Months Selector Bar -->
           <div class="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
             <div id="monthButtons" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 gap-2"></div>
           </div>
-
-          <!-- Financial Summary of Selected Month -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 id="selectedMonthTitle" class="text-lg font-bold"></h3>
@@ -163,10 +168,7 @@
             </div>
             <div id="monthSummaryCards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3"></div>
           </div>
-
-          <!-- Income & Daily Expense Forms -->
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <!-- Monthly Income Section -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <div class="flex items-center justify-between">
                 <h4 class="font-bold text-emerald-600 dark:text-emerald-400 text-base">💵 মাসিক আয়ের হিসাব</h4>
@@ -174,22 +176,10 @@
               </div>
               <form id="incomeForm" onsubmit="saveIncome(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5 rounded-xl border border-emerald-100 dark:border-emerald-900">
                 <input type="hidden" id="incomeEditId" />
-                <div>
-                  <label class="text-xs font-semibold block mb-1">তারিখ</label>
-                  <input type="date" id="incomeDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">আয়ের উৎস</label>
-                  <select id="incomeCategory" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"></select>
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">বিবরণ</label>
-                  <input type="text" id="incomeDesc" placeholder="যেমন: মার্চ মাসের বেতন" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label>
-                  <input type="number" id="incomeAmount" min="1" step="any" placeholder="0" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
+                <div><label class="text-xs font-semibold block mb-1">তারিখ</label><input type="date" id="incomeDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+                <div><label class="text-xs font-semibold block mb-1">আয়ের উৎস</label><select id="incomeCategory" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"></select></div>
+                <div><label class="text-xs font-semibold block mb-1">বিবরণ</label><input type="text" id="incomeDesc" placeholder="যেমন: মার্চ মাসের বেতন" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+                <div><label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label><input type="number" id="incomeAmount" min="1" step="any" placeholder="0" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
                 <div class="sm:col-span-2 flex gap-2">
                   <button type="submit" id="incomeSubmitBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-semibold transition">+ আয় যোগ করুন</button>
                   <button type="button" id="incomeCancelBtn" onclick="resetIncomeForm()" class="hidden px-4 bg-slate-200 dark:bg-slate-700 py-2 rounded-lg text-sm font-semibold">বাতিল</button>
@@ -198,7 +188,6 @@
               <div id="monthIncomeList" class="space-y-2 max-h-72 overflow-y-auto custom-scroll"></div>
             </div>
 
-            <!-- Add Daily Expense Form -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <div class="flex items-center justify-between">
                 <h4 class="font-bold text-rose-600 dark:text-rose-400 text-base">🧾 নতুন খরচ যোগ করুন</h4>
@@ -206,34 +195,19 @@
               </div>
               <form id="expenseForm" onsubmit="saveExpense(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-rose-50/50 dark:bg-rose-950/20 p-3.5 rounded-xl border border-rose-100 dark:border-rose-900">
                 <input type="hidden" id="expenseEditId" />
-                <div>
-                  <label class="text-xs font-semibold block mb-1">তারিখ</label>
-                  <input type="date" id="expenseDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">খরচের ক্যাটাগরি</label>
-                  <select id="expenseCategory" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"></select>
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">খরচের বিবরণ</label>
-                  <input type="text" id="expenseDesc" placeholder="যেমন: সকালের নাস্তা, বাজার" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label>
-                  <input type="number" id="expenseAmount" min="1" step="any" placeholder="0" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-                </div>
+                <div><label class="text-xs font-semibold block mb-1">তারিখ</label><input type="date" id="expenseDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+                <div><label class="text-xs font-semibold block mb-1">খরচের ক্যাটাগরি</label><select id="expenseCategory" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"></select></div>
+                <div><label class="text-xs font-semibold block mb-1">খরচের বিবরণ</label><input type="text" id="expenseDesc" placeholder="যেমন: সকালের নাস্তা, বাজার" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+                <div><label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label><input type="number" id="expenseAmount" min="1" step="any" placeholder="0" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
                 <div class="sm:col-span-2 flex gap-2">
                   <button type="submit" id="expenseSubmitBtn" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2 rounded-lg text-sm font-semibold transition">+ খরচ যোগ করুন</button>
                   <button type="button" id="expenseCancelBtn" onclick="resetExpenseForm()" class="hidden px-4 bg-slate-200 dark:bg-slate-700 py-2 rounded-lg text-sm font-semibold">বাতিল</button>
                 </div>
               </form>
-              <div class="text-xs text-slate-500 dark:text-slate-400">
-                💡 নিচের <strong>Daily Expense Box</strong>-এ যেকোনো তারিখের পাশে <strong>"+ যোগ"</strong> বাটনে ক্লিক করেও সরাসরি ওই তারিখের খরচ লিখতে পারবেন। একই দিনে একাধিক খরচ যোগ করা যাবে।
-              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">💡 নিচের <strong>Daily Expense Box</strong>-এ যেকোনো তারিখের পাশে <strong>"+ যোগ"</strong> বাটনে ক্লিক করেও সরাসরি ওই তারিখের খরচ লিখতে পারবেন।</div>
             </div>
           </div>
 
-          <!-- Daily Expense Box (1 to 30/31) -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h4 class="font-bold text-base">📆 Daily Expense Box (১ তারিখ থেকে মাসের শেষ দিন)</h4>
@@ -243,7 +217,7 @@
           </div>
         </section>
 
-        <!-- 3. SAVINGS VIEW -->
+        <!-- 3. SAVINGS -->
         <section id="tab-savings" class="tab-section hidden space-y-6">
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -252,25 +226,10 @@
             </div>
             <form id="savingForm" onsubmit="saveSaving(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-sky-50/50 dark:bg-sky-950/20 p-4 rounded-xl border border-sky-100 dark:border-sky-900">
               <input type="hidden" id="savingEditId" />
-              <div>
-                <label class="text-xs font-semibold block mb-1">তারিখ</label>
-                <input type="date" id="savingDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">ধরন</label>
-                <select id="savingType" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm">
-                  <option value="deposit">সঞ্চয় জমা (+)</option>
-                  <option value="withdraw">সঞ্চয় উত্তোলন (-)</option>
-                </select>
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">বিবরণ</label>
-                <input type="text" id="savingDesc" placeholder="যেমন: ব্যাংক ডিপিএস / জরুরি তহবিল" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label>
-                <input type="number" id="savingAmount" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
+              <div><label class="text-xs font-semibold block mb-1">তারিখ</label><input type="date" id="savingDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">ধরন</label><select id="savingType" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"><option value="deposit">সঞ্চয় জমা (+)</option><option value="withdraw">সঞ্চয় উত্তোলন (-)</option></select></div>
+              <div><label class="text-xs font-semibold block mb-1">বিবরণ</label><input type="text" id="savingDesc" placeholder="যেমন: ব্যাংক ডিপিএস" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label><input type="number" id="savingAmount" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
               <div class="sm:col-span-2 lg:col-span-4 flex gap-2">
                 <button type="submit" id="savingSubmitBtn" class="px-6 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold">সংরক্ষণ করুন</button>
                 <button type="button" id="savingCancelBtn" onclick="resetSavingForm()" class="hidden px-4 py-2 bg-slate-200 dark:bg-slate-700 rounded-lg text-sm font-semibold">বাতিল</button>
@@ -280,41 +239,21 @@
           </div>
         </section>
 
-        <!-- 4. RECEIVABLES VIEW (পাওনাদার - আমি পাব) -->
+        <!-- 4. RECEIVABLES -->
         <section id="tab-receivables" class="tab-section hidden space-y-6">
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-lg font-bold text-teal-600 dark:text-teal-400">🤝 পাওনাদারের হিসাব (মানুষের কাছ থেকে আমি পাব)</h3>
-                <p id="receivableStats" class="text-xs text-slate-500 dark:text-slate-400"></p>
-              </div>
+            <div>
+              <h3 class="text-lg font-bold text-teal-600 dark:text-teal-400">🤝 পাওনাদারের হিসাব (মানুষের কাছ থেকে আমি পাব)</h3>
+              <p id="receivableStats" class="text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
             <form id="receivableForm" onsubmit="saveLoan('receivable', event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-teal-50/50 dark:bg-teal-950/20 p-4 rounded-xl border border-teal-100 dark:border-teal-900">
               <input type="hidden" id="recEditId" />
-              <div>
-                <label class="text-xs font-semibold block mb-1">ব্যক্তির নাম</label>
-                <input type="text" id="recName" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">মোবাইল নম্বর</label>
-                <input type="text" id="recPhone" placeholder="01XXXXXXXXX" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">টাকা দেওয়ার তারিখ</label>
-                <input type="date" id="recDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">মোট কত টাকা পাব (৳)</label>
-                <input type="number" id="recTotal" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">কত টাকা ফেরত পেয়েছি (৳)</label>
-                <input type="number" id="recPaid" min="0" step="any" value="0" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">লেনদেনের বিবরণ</label>
-                <input type="text" id="recDesc" placeholder="বিস্তারিত..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
+              <div><label class="text-xs font-semibold block mb-1">ব্যক্তির নাম</label><input type="text" id="recName" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">মোবাইল নম্বর</label><input type="text" id="recPhone" placeholder="01XXXXXXXXX" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">টাকা দেওয়ার তারিখ</label><input type="date" id="recDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">মোট কত টাকা পাব (৳)</label><input type="number" id="recTotal" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">কত টাকা ফেরত পেয়েছি (৳)</label><input type="number" id="recPaid" min="0" step="any" value="0" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">লেনদেনের বিবরণ</label><input type="text" id="recDesc" placeholder="বিস্তারিত..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
               <div class="sm:col-span-2 lg:col-span-3 flex gap-2">
                 <button type="submit" id="recSubmitBtn" class="px-6 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold">+ পাওনা যোগ করুন</button>
                 <button type="button" id="recCancelBtn" onclick="resetLoanForm('receivable')" class="hidden px-4 py-2 bg-slate-200 dark:bg-slate-700 rounded-lg text-sm font-semibold">বাতিল</button>
@@ -324,41 +263,21 @@
           </div>
         </section>
 
-        <!-- 5. PAYABLES VIEW (দেনাদার - আমাকে দিতে হবে) -->
+        <!-- 5. PAYABLES -->
         <section id="tab-payables" class="tab-section hidden space-y-6">
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-lg font-bold text-amber-600 dark:text-amber-400">💳 দেনাদারের হিসাব (যাদেরকে টাকা দিতে হবে)</h3>
-                <p id="payableStats" class="text-xs text-slate-500 dark:text-slate-400"></p>
-              </div>
+            <div>
+              <h3 class="text-lg font-bold text-amber-600 dark:text-amber-400">💳 দেনাদারের হিসাব (যাদেরকে টাকা দিতে হবে)</h3>
+              <p id="payableStats" class="text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
             <form id="payableForm" onsubmit="saveLoan('payable', event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-amber-50/50 dark:bg-amber-950/20 p-4 rounded-xl border border-amber-100 dark:border-amber-900">
               <input type="hidden" id="payEditId" />
-              <div>
-                <label class="text-xs font-semibold block mb-1">ব্যক্তির নাম</label>
-                <input type="text" id="payName" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">মোবাইল নম্বর</label>
-                <input type="text" id="payPhone" placeholder="01XXXXXXXXX" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">ধার নেওয়ার তারিখ</label>
-                <input type="date" id="payDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">মোট কত টাকা দিতে হবে (৳)</label>
-                <input type="number" id="payTotal" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">কত টাকা পরিশোধ করেছি (৳)</label>
-                <input type="number" id="payPaid" min="0" step="any" value="0" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="text-xs font-semibold block mb-1">লেনদেনের বিবরণ</label>
-                <input type="text" id="payDesc" placeholder="বিস্তারিত..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" />
-              </div>
+              <div><label class="text-xs font-semibold block mb-1">ব্যক্তির নাম</label><input type="text" id="payName" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">মোবাইল নম্বর</label><input type="text" id="payPhone" placeholder="01XXXXXXXXX" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">ধার নেওয়ার তারিখ</label><input type="date" id="payDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">মোট কত টাকা দিতে হবে (৳)</label><input type="number" id="payTotal" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">কত টাকা পরিশোধ করেছি (৳)</label><input type="number" id="payPaid" min="0" step="any" value="0" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+              <div><label class="text-xs font-semibold block mb-1">লেনদেনের বিবরণ</label><input type="text" id="payDesc" placeholder="বিস্তারিত..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm" /></div>
               <div class="sm:col-span-2 lg:col-span-3 flex gap-2">
                 <button type="submit" id="paySubmitBtn" class="px-6 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold">+ দেনা যোগ করুন</button>
                 <button type="button" id="payCancelBtn" onclick="resetLoanForm('payable')" class="hidden px-4 py-2 bg-slate-200 dark:bg-slate-700 rounded-lg text-sm font-semibold">বাতিল</button>
@@ -368,14 +287,12 @@
           </div>
         </section>
 
-        <!-- 6. REPORTS & CHARTS VIEW -->
+        <!-- 6. REPORTS -->
         <section id="tab-reports" class="tab-section hidden space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <h3 class="font-bold text-base mb-4">খরচের ক্যাটাগরি ভিত্তিক চার্ট</h3>
-              <div class="h-72 flex items-center justify-center">
-                <canvas id="categoryPieChart"></canvas>
-              </div>
+              <div class="h-72 flex items-center justify-center"><canvas id="categoryPieChart"></canvas></div>
             </div>
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <h3 class="font-bold text-base mb-4">বাৎসরিক সারসংক্ষেপ (<span id="reportYearLabel"></span>)</h3>
@@ -388,31 +305,26 @@
           </div>
         </section>
 
-        <!-- 7. SEARCH VIEW -->
+        <!-- 7. SEARCH -->
         <section id="tab-search" class="tab-section hidden space-y-6">
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <h3 class="font-bold text-lg">🔍 পুরোনো যেকোনো হিসাব খুঁজুন</h3>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input type="text" id="searchQuery" oninput="runSearch()" placeholder="বিবরণ, নাম, মোবাইল বা ক্যাটাগরি লিখুন..." class="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm" />
               <select id="searchFilter" onchange="runSearch()" class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm">
-                <option value="all">সব ধরন</option>
-                <option value="income">শুধু আয়</option>
-                <option value="expense">শুধু খরচ</option>
-                <option value="saving">শুধু সঞ্চয়</option>
-                <option value="loan">পাওনা ও দেনা</option>
+                <option value="all">সব ধরন</option><option value="income">শুধু আয়</option><option value="expense">শুধু খরচ</option><option value="saving">শুধু সঞ্চয়</option><option value="loan">পাওনা ও দেনা</option>
               </select>
             </div>
             <div id="searchResults" class="space-y-2"></div>
           </div>
         </section>
 
-        <!-- 8. SETTINGS, CATEGORIES, BUDGET & BACKUP -->
+        <!-- 8. SETTINGS -->
         <section id="tab-settings" class="tab-section hidden space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Monthly Budget -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <h3 class="font-bold text-base">🎯 মাসিক খরচের বাজেট নির্ধারণ</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">নির্ধারিত বাজেটের ৮০% বা ১০০% পার হলে ড্যাশবোর্ডে সতর্কবার্তা দেখাবে।</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">নির্ধারিত বাজেটের ৮৫% বা ১০০% পার হলে ড্যাশবোর্ডে সতর্কবার্তা দেখাবে।</p>
               <div class="flex gap-2">
                 <input type="number" id="budgetInput" min="0" placeholder="যেমন: 20000" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
                 <button onclick="saveBudget()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">সেভ করুন</button>
@@ -420,20 +332,17 @@
               <div id="budgetStatusBox" class="text-sm"></div>
             </div>
 
-            <!-- Backup & Restore -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <h3 class="font-bold text-base">💾 ডেটা Backup ও Restore</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">আপনার সব হিসাব ফাইল হিসেবে সংরক্ষণ করুন এবং প্রয়োজনে যেকোনো ডিভাইসে Restore করুন।</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">ক্লাউডের পাশাপাশি ফাইল হিসেবেও ব্যাকআপ রাখতে পারবেন।</p>
               <div class="flex flex-wrap gap-3">
                 <button onclick="backupData()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">⬇️ ব্যাকআপ ডাউনলোড (JSON)</button>
                 <label class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm font-semibold cursor-pointer">
-                  ⬆️ রিস্টোর করুন (JSON)
-                  <input type="file" accept=".json" onchange="restoreData(event)" class="hidden" />
+                  ⬆️ রিস্টোর করুন (JSON)<input type="file" accept=".json" onchange="restoreData(event)" class="hidden" />
                 </label>
               </div>
             </div>
 
-            <!-- Expense Categories -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <h3 class="font-bold text-base">🏷️ খরচের ক্যাটাগরি ব্যবস্থাপনা</h3>
               <div class="flex gap-2">
@@ -443,7 +352,6 @@
               <div id="expenseCatList" class="flex flex-wrap gap-2"></div>
             </div>
 
-            <!-- Income Categories -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
               <h3 class="font-bold text-base">💼 আয়ের উৎস / ক্যাটাগরি ব্যবস্থাপনা</h3>
               <div class="flex gap-2">
@@ -454,30 +362,19 @@
             </div>
           </div>
         </section>
-
       </main>
     </div>
   </div>
 
-  <!-- Partial Payment Modal (For পাওনা / দেনা) -->
+  <!-- Partial Payment Modal -->
   <div id="partialModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 space-y-4 border border-slate-200 dark:border-slate-800">
       <h3 id="partialModalTitle" class="font-bold text-base">টাকা পরিশোধ / আদায়</h3>
       <form onsubmit="submitPartialPayment(event)" class="space-y-3">
-        <input type="hidden" id="partialType" />
-        <input type="hidden" id="partialId" />
-        <div>
-          <label class="text-xs font-semibold block mb-1">তারিখ</label>
-          <input type="date" id="partialDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label>
-          <input type="number" id="partialAmount" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label class="text-xs font-semibold block mb-1">নোট (ঐচ্ছিক)</label>
-          <input type="text" id="partialNote" placeholder="যেমন: বিকাশে দিয়েছে" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
-        </div>
+        <input type="hidden" id="partialType" /><input type="hidden" id="partialId" />
+        <div><label class="text-xs font-semibold block mb-1">তারিখ</label><input type="date" id="partialDate" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+        <div><label class="text-xs font-semibold block mb-1">টাকার পরিমাণ (৳)</label><input type="number" id="partialAmount" min="1" step="any" required class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" /></div>
+        <div><label class="text-xs font-semibold block mb-1">নোট (ঐচ্ছিক)</label><input type="text" id="partialNote" placeholder="যেমন: বিকাশে দিয়েছে" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" /></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closePartialModal()" class="px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-700 text-sm font-semibold">বাতিল</button>
           <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">আপডেট করুন</button>
@@ -486,9 +383,7 @@
     </div>
   </div>
 
-  <!-- Hidden Printable PDF Area -->
   <div id="pdfExportContainer" class="hidden bg-white text-slate-900 p-6"></div>
-
   <script src="app.js"></script>
 </body>
 </html>
